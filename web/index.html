@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14181f"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-192.png">
+<title>台股選股雷達</title>
+<style>
+:root{--bg:#14181f;--card:#1c222c;--card2:#232b37;--line:#2a313b;--txt:#e6ebf2;--mut:#8a94a3;--up:#ff4d4d;--dn:#21d065;--acc:#4fc3f7;--warn:#ffb74d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{padding-top:env(safe-area-inset-top);padding-bottom:calc(58px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button.pri{background:#1e6fb8;border-color:#1e6fb8;color:#fff}
+button.dan{background:#a33;border-color:#a33;color:#fff}
+button:disabled{opacity:.4}
+input,select{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:100%}
+header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 12px}
+header .row{display:flex;gap:8px;align-items:center}
+#bar{height:4px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden;display:none}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#stat{font-size:12px;color:var(--mut);margin-top:4px;min-height:17px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:30}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:12px 0;color:var(--mut)}
+nav button.on{color:var(--acc);font-weight:700}
+.view{display:none;padding:10px 12px}.view.on{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{padding:6px 11px;border-radius:16px;background:var(--card2);border:1px solid var(--line);font-size:13px;user-select:none}
+.chip.on{background:#1e6fb8;border-color:#1e6fb8;color:#fff}
+.sect{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+.sect h4{margin:0 0 8px;font-size:14px;color:var(--mut);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid2 label{font-size:12px;color:var(--mut);display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.card.al{border-color:var(--warn)}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.nm b{font-size:16px}.nm span{color:var(--mut);font-size:12px;margin-left:6px}
+.px{font-size:18px;font-weight:700;text-align:right}
+.px small{display:block;font-size:12px;font-weight:600}
+.kv{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--mut)}
+.kv b{color:var(--txt);font-weight:600}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+.fpos,.kv b.fpos{color:#35d07f}.fneg,.kv b.fneg{color:#ff6b6b}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:none}
+#sheet .in{position:absolute;left:0;right:0;bottom:0;top:6%;background:var(--bg);border-radius:16px 16px 0 0;overflow:auto;padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+canvas{width:100%;display:block;background:#0f1319;border-radius:10px;touch-action:pan-y}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--card);padding:10px;border-radius:10px}
+.muted{color:var(--mut);font-size:12px}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));background:#2d3748;border:1px solid var(--line);border-radius:12px;padding:10px 12px;z-index:80;display:none;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <b style="flex:1;font-size:17px">📡 台股選股雷達</b>
+    <button id="bScan" class="pri">掃描</button>
+    <button id="bStop" class="dan" style="display:none">停止</button>
+  </div>
+  <div id="bar"><i></i></div>
+  <div id="stat"></div>
+</header>
+
+<!-- 選股 -->
+<section id="v-screen" class="view on">
+  <input id="search" placeholder="搜尋代號或名稱（可貼上多檔）" autocomplete="off">
+  <div class="chips" id="chMarket"></div>
+  <div class="chips" id="chQuick"></div>
+  <div class="chips" id="chMA"></div>
+  <details class="sect"><summary>更多條件（財報／價量／產業別）</summary>
+    <div class="grid2" id="nums" style="margin-top:10px"></div>
+    <div class="grid2" style="margin-top:10px">
+      <div><label>月營收年增率均線連續上升</label><select id="mrevUp"></select></div>
+      <div><label>季利率均線期數</label><select id="qMa"></select></div>
+    </div>
+    <div class="chips" id="chMargin"></div>
+    <div class="grid2" style="margin-top:6px">
+      <div><label>上市產業別</label><select id="clsTAI"></select></div>
+      <div><label>上櫃產業別</label><select id="clsTWO"></select></div>
+      <div style="grid-column:1/3"><label>電子產業細項</label><select id="elec"></select></div>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px"><button id="bClear" style="flex:1">清除條件</button><button id="bMA" style="flex:1">更新均線資料</button></div>
+  </details>
+  <div style="display:flex;gap:8px;align-items:center">
+    <select id="sortCol" style="flex:1"></select>
+    <button id="sortDir">↑ 小到大</button>
+    <button id="bCsv">匯出</button>
+  </div>
+  <div class="muted" id="count" style="margin:8px 0"></div>
+  <div id="list"></div>
+  <button id="more" style="width:100%;display:none;margin:8px 0">載入更多</button>
+</section>
+
+<!-- 自選 -->
+<section id="v-watch" class="view">
+  <div class="grid2"><select id="wSlot"></select><button id="wRename">改名</button></div>
+  <div style="display:flex;gap:8px;margin:8px 0"><button id="wShow" class="pri" style="flex:1">只看這格</button><button id="wAddShown" style="flex:1">把目前篩選結果加入</button><button id="wClear">清空</button></div>
+  <div id="wList"></div>
+</section>
+
+<!-- 到價 -->
+<section id="v-alert" class="view">
+  <div class="sect"><h4>新增到價警告</h4>
+    <div class="grid2"><input id="aCode" placeholder="代號（例 2330）" inputmode="numeric"><input id="aPrice" placeholder="目標價" inputmode="decimal"></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><select id="aCond"><option value=">=">漲到 ≥ 目標價</option><option value="<=">跌到 ≤ 目標價</option></select><button id="aAdd" class="pri">加入</button></div>
+    <div class="muted" style="margin-top:6px">App 開著時每 10 秒查價；到價會震動、發聲、唸出股票名稱。手機鎖屏或 App 被系統關閉時無法監控。</div>
+  </div>
+  <div id="aList"></div>
+</section>
+
+<!-- 設定 -->
+<section id="v-set" class="view">
+  <div class="sect"><h4>掃描設定</h4>
+    <label class="muted">只掃這些代號（留空＝全部台股）</label><input id="only" placeholder="2330 2317 2454">
+    <div class="grid2" style="margin-top:8px"><div><label class="muted">速度</label><select id="speed"></select></div><div><label class="muted">財報數字格式</label><select id="mode"></select></div></div>
+    <label class="muted" style="display:block;margin-top:8px">Yahoo 連線方式</label><select id="method"></select>
+    <div class="chips"><span class="chip" id="force">忽略快取、重新抓取</span></div>
+  </div>
+  <div class="sect"><h4>資料</h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bUni">重新載入股票清單</button><button id="bDiag">連線診斷</button><button id="bCls">更新產業別清單</button></div>
+    <div class="muted" id="holdInfo" style="margin-top:8px"></div>
+  </div>
+  <pre id="diag" style="display:none"></pre>
+  <div class="muted">資料來源：Yahoo Finance、證交所、櫃買中心、公開資訊觀測站、集保。僅供參考，不構成投資建議。</div>
+</section>
+
+<nav>
+  <button data-v="screen" class="on">選股</button><button data-v="watch">自選</button><button data-v="alert">到價</button><button data-v="set">設定</button>
+</nav>
+<div id="sheet"><div class="in" id="sheetIn"></div></div>
+<div id="toast"></div>
+<div id="dlg" style="position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:90;display:none;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;max-width:420px">
+    <div id="dMsg" style="white-space:pre-wrap;margin-bottom:10px"></div><input id="dIn" style="display:none;margin-bottom:10px">
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button id="dNo">取消</button><button id="dYes" class="pri">確定</button></div></div></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const api=async(n,body,qs)=>{const r=await fetch("/api/"+n+(qs?"?"+new URLSearchParams(qs):""),body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt=v=>v==null||v===""?"—":(typeof v==="number"?(Math.abs(v)>=1000?v.toLocaleString():String(v)):esc(v));
+let M=null, F={market:"全部",nums:{},ma:[],cls:{},watch:null}, sortCol="代號", sortDesc=false, page=0, PAGE=100, lastVer=-1, total=0, rows=[], force=false;
+let alertSeq=0, wasRunning=false, lastFin=0;
+
+function toast(t,ms=4000){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",ms)}
+function chip(el,label,on,fn){const s=document.createElement("span");s.className="chip"+(on?" on":"");s.textContent=label;s.onclick=()=>{fn(s)};el.appendChild(s);return s}
+function opts(sel,list,val){sel.innerHTML="";list.forEach(x=>{const o=document.createElement("option");if(Array.isArray(x)){o.value=x[0];o.textContent=x[1]}else{o.value=x;o.textContent=x}sel.appendChild(o)});if(val!=null)sel.value=val}
+
+// ---------- 對話框（Android WebView 不支援 confirm()/prompt()，改用頁面內對話框）
+function dialog(msg,withInput,def){return new Promise(res=>{const d=$("#dlg"),i=$("#dIn");$("#dMsg").textContent=msg;i.style.display=withInput?"block":"none";i.value=def||"";d.style.display="flex";
+  const done=v=>{d.style.display="none";res(v)};$("#dYes").onclick=()=>done(withInput?i.value:true);$("#dNo").onclick=()=>done(withInput?null:false);if(withInput)setTimeout(()=>i.focus(),50)})}
+const ask=m=>dialog(m,false), askText=(m,d)=>dialog(m,true,d);
+const IS_WV=/; wv\)|Android.*Version\/4\.0/.test(navigator.userAgent);
+
+// ---------- 啟動
+(async function init(){
+  M=await api("meta");
+  // 市場
+  ["全部","上市","上櫃"].forEach(m=>chip($("#chMarket"),m,m==="全部",s=>{F.market=m;$$("#chMarket .chip").forEach(c=>c.classList.toggle("on",c===s));reload()}));
+  // 快速條件
+  const q=(k,l)=>chip($("#chQuick"),l,false,s=>{F[k]=!F[k];s.classList.toggle("on",F[k]);reload()});
+  q("quick","強勢成長股");q("fcf_pos","最新季自由現金流>0");q("eps_pos","今年累計EPS>0");
+  M.ma_periods.forEach(p=>chip($("#chMA"),p+"日線之上",false,s=>{const i=F.ma.indexOf(p);i<0?F.ma.push(p):F.ma.splice(i,1);s.classList.toggle("on",i<0);maCheck()}));
+  chip($("#chMA"),"多頭排列",false,s=>{F.bull=!F.bull;s.classList.toggle("on",F.bull);maCheck()});
+  chip($("#chMA"),"連3日上漲",false,s=>{F.up3=!F.up3;s.classList.toggle("on",F.up3);maCheck()});
+  chip($("#chMargin"),"營益率均線向上",false,s=>{F.opm_up=!F.opm_up;s.classList.toggle("on",F.opm_up);reload()});
+  chip($("#chMargin"),"毛利率均線向上",false,s=>{F.gpm_up=!F.gpm_up;s.classList.toggle("on",F.gpm_up);reload()});
+  // 數值條件
+  M.fspec.forEach(([label])=>{const d=document.createElement("div");d.innerHTML=`<label>${esc(label)}</label><input inputmode="decimal" data-l="${esc(label)}">`;$("#nums").appendChild(d)});
+  $$("#nums input").forEach(i=>i.oninput=debounce(()=>{F.nums[i.dataset.l]=i.value;numCheck()},500));
+  opts($("#mrevUp"),M.mrev_up_choices,"不限");$("#mrevUp").onchange=e=>{F.mrev_up={"不限":0,"1個月":1,"2個月":2,"3個月":3}[e.target.value];reload()};
+  opts($("#qMa"),M.q_ma_choices,"2季");$("#qMa").onchange=e=>{F.q_ma=parseInt(e.target.value);reload()};
+  fillClasses();
+  $("#clsTAI").onchange=e=>{F.cls.TAI=e.target.value;reload()};$("#clsTWO").onchange=e=>{F.cls.TWO=e.target.value;reload()};$("#elec").onchange=e=>{F.elec=e.target.value;reload()};
+  // 排序
+  opts($("#sortCol"),M.cols,"代號");$("#sortCol").onchange=e=>{sortCol=e.target.value;reload()};
+  $("#sortDir").onclick=()=>{sortDesc=!sortDesc;$("#sortDir").textContent=sortDesc?"↓ 大到小":"↑ 小到大";reload()};
+  $("#search").oninput=debounce(e=>{F.search=e.target.value;reload()},350);
+  // 設定
+  opts($("#speed"),M.speeds);opts($("#mode"),M.modes);opts($("#method"),M.methods,M.default_method);
+  $("#force").onclick=e=>{force=!force;e.target.classList.toggle("on",force)};
+  buildWatchUI(M.watch);
+  const st=await api("status");
+  if(!st.n_rows){toast("第一次使用：正在下載股票清單…");await api("load_universe",{})}
+  poll();setInterval(poll,1000);setInterval(alertPoll,5000);setInterval(liveTick,5000);
+  reload();
+})();
+function debounce(f,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}}
+function fillClasses(){const o=a=>[["","（不限）"],...a.map(([n,s])=>[s,n])];opts($("#clsTAI"),o(M.classes.TAI),F.cls.TAI||"");opts($("#clsTWO"),o(M.classes.TWO),F.cls.TWO||"");opts($("#elec"),[["","（不限）"],...M.elec.map(n=>[n,n])],F.elec||"")}
+
+// ---------- 導覽
+$$("nav button").forEach(b=>b.onclick=()=>{$$("nav button").forEach(x=>x.classList.toggle("on",x===b));$$(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.v));if(b.dataset.v==="alert")alertRender();if(b.dataset.v==="watch")watchRender()});
+
+// ---------- 狀態列／進度
+async function poll(){
+  let s;try{s=await api("status")}catch{return}
+  const bar=$("#bar");bar.style.display=s.running?"block":"none";
+  if(s.running&&s.total)bar.firstElementChild.style.width=(s.done/s.total*100)+"%";
+  $("#bScan").style.display=s.running?"none":"";$("#bStop").style.display=s.running?"":"none";
+  let t;
+  if(s.running){const k={scan:"Yahoo 抓取財報",ma:"下載股價算均線",universe:"載入股票清單"}[s.kind]||"處理中";
+    t=s.total?`${k} ${s.done}/${s.total}｜有資料 ${s.ok}｜無財報 ${s.nodata}｜錯誤 ${s.err}｜剩約 ${s.eta_min??"?"} 分`:s.msg||k;if(s.total&&s.msg)t=s.msg+"\n"+t}
+  else t=`全部 ${s.n_rows} 檔，已有財報 ${s.n_have} 檔｜快取 ${s.cache_date||"—"}${s.market_open?"｜盤中":""}`;
+  $("#stat").textContent=t;$("#holdInfo").textContent=s.hold_info||"";
+  if(s.ver!==lastVer&&(page===0||!s.running)){lastVer=s.ver;if(!reload.busy)reload(true)}
+  if(wasRunning&&!s.running){if(s.warns&&s.warns.length)toast(s.warns.slice(0,3).join("\n\n"),12000)}
+  wasRunning=s.running;
+}
+$("#bScan").onclick=async()=>{
+  const r=await api("scan",{only:$("#only").value,force,speed:$("#speed").value,mode:$("#mode").value,method:$("#method").value,filters:F});
+  toast(r.msg);poll()};
+$("#bStop").onclick=async()=>{await api("stop",{});poll()};
+$("#bUni").onclick=async()=>{await api("load_universe",{});poll()};
+$("#bMA").onclick=async()=>{const r=await api("ma",{filters:F,force,speed:$("#speed").value});toast(r.ok?"開始更新均線":"符合條件的股票均線今天都已更新過");poll()};
+$("#bCls").onclick=async()=>{toast("更新中…");const r=await api("class_lists",{});M.classes=r.classes;M.elec=r.elec;fillClasses();toast("已更新")};
+$("#bDiag").onclick=async()=>{const d=$("#diag");d.style.display="block";d.textContent="診斷中…（約 10～60 秒）";const r=await api("diag",{});d.textContent=r.text};
+$("#bClear").onclick=()=>{F={market:"全部",nums:{},ma:[],cls:{},watch:F.watch};$$("#nums input").forEach(i=>i.value="");$$(".chip.on").forEach(c=>{if(c.id!=="force")c.classList.remove("on")});$$("#chMarket .chip")[0].classList.add("on");$("#search").value="";fillClasses();$("#mrevUp").value="不限";reload()};
+
+// ---------- 列表
+async function numCheck(){reload()}
+async function maCheck(){
+  const r=await api("need_ma",{filters:F});
+  if(r.n>0&&await ask(`符合其他條件的 ${r.n} 檔還沒有均線資料，要現在向 Yahoo 下載嗎？（建議先用財報／市場等條件縮小範圍）`)){await api("ma",{filters:F,force,speed:$("#speed").value});poll()}
+  reload()}
+async function reload(keep){
+  if(reload.busy)return;reload.busy=true;
+  try{
+    if(!keep)page=0;
+    const n=keep?Math.max(PAGE,(page+1)*PAGE):PAGE;
+    const r=await api("query",{filters:F,sort_col:sortCol,sort_desc:sortDesc,offset:0,limit:n});
+    rows=r.rows;total=r.total;lastVer=r.ver;render()
+  }catch(e){toast("錯誤："+e.message)}finally{reload.busy=false}
+}
+$("#more").onclick=async()=>{page++;const r=await api("query",{filters:F,sort_col:sortCol,sort_desc:sortDesc,offset:rows.length,limit:PAGE});rows=rows.concat(r.rows);render()};
+function colorCls(v){return v>0?"pos":v<0?"neg":""}
+function card(r){
+  const chg=r["日漲幅%"]??r["漲跌%"];
+  const k=(l,c,sign)=>{const v=r[c];if(v==null)return`${l} <b>—</b>`;return`${l} <b class="${sign?(v>0?"fpos":v<0?"fneg":""):""}">${v}</b>`};
+  return`<div class="card${r._alert?" al":""}" data-c="${r.代號}"><div class="top"><div class="nm"><b>${esc(r.代號)} ${esc(r.名稱)}</b><span>${esc(r.市場)}｜${esc(r.財報季度||"未掃描")}</span></div>
+  <div class="px ${colorCls(chg)}" data-px="${r.代號}">${fmt(r.收盤價)}<small>${chg==null?"":(chg>0?"▲":chg<0?"▼":"")+Math.abs(chg)+"%"}</small></div></div>
+  <div class="kv">${k("毛利","季營業毛利率%",1)}${k("營益","季營業利益率%",1)}${k("月營收YoY","月營收年增率%",1)}${k("淨利YoY","稅後淨利年增率%",1)}${k("EPS","今年累計EPS(元)",1)}${k("PE",M.pe_col)}${k("量(張)","成交量(張)")}${r["連漲天數"]?k("連漲","連漲天數"):""}</div></div>`}
+function render(){
+  $("#count").textContent=`符合 ${total} 檔${rows.length<total?`（已顯示 ${rows.length}）`:""}`;
+  $("#list").innerHTML=rows.map(card).join("")||'<div class="muted" style="padding:20px;text-align:center">沒有符合的股票。請先按「掃描」抓財報，或放寬條件。</div>';
+  $("#more").style.display=rows.length<total?"block":"none";
+  $$("#list .card").forEach(c=>c.onclick=()=>openDetail(c.dataset.c));
+}
+
+// ---------- 即時價
+const LIVE={};
+async function liveTick(){
+  if(document.hidden||!$("#v-screen").classList.contains("on"))return;
+  const st=await api("status").catch(()=>null);if(!st||!st.market_open||st.running)return;
+  const items=rows.slice(0,60).map(r=>[r.代號,r.市場]);if(!items.length)return;
+  try{const d=await api("live",{items});for(const c in d){const q=d[c];if(!q||q.z==null)continue;const el=document.querySelector(`[data-px="${c}"]`);if(!el)continue;
+    const chg=q.y?Math.round((q.z/q.y-1)*10000)/100:null;el.className="px "+colorCls(chg);el.innerHTML=`${q.z}<small>${chg==null?"":(chg>0?"▲":chg<0?"▼":"")+Math.abs(chg)+"%"}</small>`}}catch{}
+}
+
+// ---------- 個股詳情
+const sheet=$("#sheet");sheet.onclick=e=>{if(e.target===sheet)sheet.style.display="none"};
+let CH=null;
+async function openDetail(code){
+  const d=await api("detail",undefined,{code}).catch(e=>{toast(e.message)});if(!d)return;
+  const r=d.row,inw=M.watch.lists[M.watch.sel].includes(code);
+  const kv=M.cols.filter(c=>!["代號","名稱"].includes(c)).map(c=>`<tr><td>${esc(c)}</td><td class="${M.red_cols.includes(c)&&r[c]!=null?(r[c]>0?"fpos":r[c]<0?"fneg":""):""}">${fmt(r[c])}</td></tr>`).join("");
+  const q=d.q.length?`<div class="scroll"><table><tr><th>季度</th>${Object.keys(d.q[0]).filter(k=>k!=="季度").map(k=>`<th>${esc(k.replace("(億元)","").replace("(元)",""))}</th>`).join("")}</tr>${d.q.map(x=>`<tr><td>${esc(x.季度)}</td>${Object.keys(x).filter(k=>k!=="季度").map(k=>`<td>${fmt(x[k])}</td>`).join("")}</tr>`).join("")}</table></div><div class="muted">單位：金額＝億元、EPS＝元｜${esc(d.mode||"")}</div>`:'<div class="muted">尚無季報明細（請先掃描）</div>';
+  $("#sheetIn").innerHTML=`<div class="top"><div class="nm"><b style="font-size:20px">${esc(code)} ${esc(r.名稱)}</b><span>${esc(r.市場)}</span></div><button id="sx">✕</button></div>
+  <div style="display:flex;gap:8px;margin:10px 0"><button id="sw" style="flex:1">${inw?"移出自選":"加入自選"}</button><button id="sa" style="flex:1">到價警告</button><button id="yh" style="flex:1">Yahoo 頁面</button></div>
+  <div class="chips" id="ck"></div><canvas id="cv" height="420"></canvas><div class="muted" id="csrc" style="margin:4px 0"></div>
+  <div class="sect"><h4>近 4 季</h4>${q}</div>
+  <div class="sect"><h4>全部欄位</h4><table>${kv}</table></div>`;
+  sheet.style.display="block";
+  $("#sx").onclick=()=>sheet.style.display="none";
+  $("#sw").onclick=async()=>{M.watch=await api("watch",{op:inw?"remove":"add",slot:M.watch.sel,codes:[code]});toast(inw?"已移出":"已加入自選");openDetail(code)};
+  $("#sa").onclick=()=>{sheet.style.display="none";$("#aCode").value=code;$("#aPrice").value=r.收盤價??"";go("alert")};
+  $("#yh").onclick=()=>{const u=`https://tw.stock.yahoo.com/quote/${code}`;IS_WV?location.href=u:window.open(u,"_blank")};
+  ["日K","週K","月K"].forEach(k=>chip($("#ck"),k,k==="日K",s=>{$$("#ck .chip").forEach(c=>c.classList.toggle("on",c===s));loadChart(code,r.市場,k)}));
+  loadChart(code,r.市場,"日K");
+}
+function go(v){$$("nav button").forEach(b=>b.click&&b.dataset.v===v&&b.click())}
+async function loadChart(code,mkt,kind){
+  $("#csrc").textContent="載入K線…";
+  try{const c=await api("chart",undefined,{code,market:mkt,kind});CH={c,n:Math.min(90,c.bars.length),off:0};$("#csrc").textContent="資料來源："+c.src+"｜左右滑動可平移，雙指可縮放";drawChart();bindChart()}
+  catch(e){$("#csrc").textContent="K線載入失敗："+e.message}
+}
+function drawChart(){
+  if(!CH)return;const cv=$("#cv");if(!cv)return;const dpr=devicePixelRatio||1,W=cv.clientWidth,H=420;cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+  const {c}=CH,n=CH.n,end=c.bars.length-CH.off,st=Math.max(0,end-n),bars=c.bars.slice(st,end);if(!bars.length)return;
+  const pr=[0,250],vr=[262,330],kr=[342,410],padR=44,w=(W-padR)/bars.length;
+  let lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2]));const sp=(hi-lo)||1;lo-=sp*.04;hi+=sp*.04;
+  const Y=v=>pr[1]-(v-lo)/(hi-lo)*(pr[1]-pr[0]-8)-4;
+  g.font="11px sans-serif";g.fillStyle="#8a94a3";g.strokeStyle="#2a313b";
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);g.beginPath();g.moveTo(0,y);g.lineTo(W-padR,y);g.stroke();g.fillText(v.toFixed(v>=100?0:1),W-padR+4,y+4)}
+  bars.forEach((b,i)=>{const x=i*w+w/2,up=b[4]>=b[1],col=up?"#ff3b3b":"#00d84a";g.strokeStyle=g.fillStyle=col;g.beginPath();g.moveTo(x,Y(b[2]));g.lineTo(x,Y(b[3]));g.stroke();
+    const y1=Y(b[1]),y2=Y(b[4]);g.fillRect(x-w*.36,Math.min(y1,y2),w*.72,Math.max(1,Math.abs(y1-y2)))});
+  const cols={"5":"#ff3b3b","17":"#ffe600","47":"#3d8bff","60":"#c05cff"};
+  for(const p in c.ma){const a=c.ma[p].slice(st,end);g.strokeStyle=cols[p]||"#fff";g.lineWidth=1.2;g.beginPath();let m=0;a.forEach((v,i)=>{if(v==null)return;const x=i*w+w/2;m?g.lineTo(x,Y(v)):g.moveTo(x,Y(v));m=1});g.stroke();g.lineWidth=1}
+  const vm=Math.max(...bars.map(b=>b[5]))||1;
+  bars.forEach((b,i)=>{g.fillStyle=b[4]>=b[1]?"#ff3b3b":"#00d84a";const h=b[5]/vm*(vr[1]-vr[0]);g.fillRect(i*w+w*.14,vr[1]-h,w*.72,h)});
+  g.fillStyle="#8a94a3";g.fillText("量",2,vr[0]+10);g.fillText("KD",2,kr[0]+10);
+  for(const [arr,col] of [[c.k,"#ffb74d"],[c.d,"#4fc3f7"]]){const a=arr.slice(st,end);g.strokeStyle=col;g.beginPath();a.forEach((v,i)=>{const x=i*w+w/2,y=kr[1]-v/100*(kr[1]-kr[0]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}
+  const L=bars[bars.length-1];g.fillStyle="#cfd6df";const r2=v=>Math.round(v*100)/100;g.fillText(`${L[0]} 開${r2(L[1])} 高${r2(L[2])} 低${r2(L[3])} 收${r2(L[4])}`,4,12);
+  const lg=[["5日","#ff3b3b"],["17日","#ffe600"],["47日","#3d8bff"],["60日","#c05cff"]];let x0=4;lg.forEach(([t,col])=>{g.fillStyle=col;g.fillText(t,x0,26);x0+=40});
+}
+function bindChart(){
+  const cv=$("#cv");let pts=new Map(),sx=0,so=0,sd=0,sn=0;
+  cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,e);if(pts.size===1){sx=e.clientX;so=CH.off}if(pts.size===2){const [a,b]=[...pts.values()];sd=Math.abs(a.clientX-b.clientX);sn=CH.n}};
+  cv.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,e);
+    if(pts.size===2){const [a,b]=[...pts.values()],d=Math.abs(a.clientX-b.clientX)||1;CH.n=Math.max(20,Math.min(CH.c.bars.length,Math.round(sn*sd/d)));drawChart()}
+    else{const w=(cv.clientWidth-44)/CH.n;CH.off=Math.max(0,Math.min(CH.c.bars.length-CH.n,Math.round(so+(e.clientX-sx)/w)));drawChart()}};
+  cv.onpointerup=cv.onpointercancel=e=>pts.delete(e.pointerId);
+}
+addEventListener("resize",()=>drawChart());
+
+// ---------- 自選股
+function buildWatchUI(w){M.watch=w;opts($("#wSlot"),w.names.map((n,i)=>[i,`${i+1}. ${n}（${w.lists[i].length}檔）`]),w.sel)}
+$("#wSlot").onchange=async e=>{M.watch=await api("watch",{op:"select",slot:+e.target.value});buildWatchUI(M.watch);watchRender();if(F.watch!=null){F.watch=M.watch.sel;reload()}};
+$("#wRename").onclick=async()=>{const n=await askText("新名稱：",M.watch.names[M.watch.sel]);if(!n)return;M.watch=await api("watch",{op:"rename",slot:M.watch.sel,name:n});buildWatchUI(M.watch)};
+$("#wClear").onclick=async()=>{if(!await ask("清空這一格的所有自選股？"))return;M.watch=await api("watch",{op:"clear",slot:M.watch.sel});buildWatchUI(M.watch);watchRender()};
+$("#wAddShown").onclick=async()=>{const r=await api("query",{filters:F,sort_col:sortCol,sort_desc:sortDesc,offset:0,limit:100000});M.watch=await api("watch",{op:"add",slot:M.watch.sel,codes:r.rows.map(x=>x.代號)});buildWatchUI(M.watch);toast(`已加入 ${r.rows.length} 檔`);watchRender()};
+$("#wShow").onclick=()=>{F.watch=M.watch.sel;go("screen");$("#v-screen").insertAdjacentHTML("afterbegin",'');reload();showWatchBanner()};
+function showWatchBanner(){let b=$("#wb");if(!b){b=document.createElement("div");b.id="wb";b.className="chip on";b.style.margin="6px 0";$("#v-screen").prepend(b)}b.textContent=`自選「${M.watch.names[M.watch.sel]}」（點此取消，恢復全部）`;b.onclick=()=>{F.watch=null;b.remove();reload()}}
+async function watchRender(){
+  const codes=M.watch.lists[M.watch.sel];
+  const r=await api("query",{filters:{watch:M.watch.sel,search:""},sort_col:"代號",offset:0,limit:500});
+  $("#wList").innerHTML=r.rows.map(card).join("")||'<div class="muted" style="text-align:center;padding:20px">這一格還沒有股票。到個股頁按「加入自選」。</div>';
+  $$("#wList .card").forEach(c=>c.onclick=()=>openDetail(c.dataset.c));
+}
+
+// ---------- 到價警告
+async function alertRender(){
+  const r=await api("alerts",undefined,{since:alertSeq});
+  $("#aList").innerHTML=r.alerts.map((a,i)=>`<div class="card"><div class="top"><div class="nm"><b>${esc(a.code)} ${esc(a.name)}</b><span>${a.cond==">="?"漲到 ≥":"跌到 ≤"} ${a.price}</span></div><div class="px">${a.last??"—"}</div></div>
+  <div style="display:flex;gap:8px;margin-top:8px"><button data-d="${i}" style="flex:1">刪除</button><button data-r="${i}" style="flex:1">重新監控</button></div></div>`).join("")||'<div class="muted" style="text-align:center;padding:20px">沒有到價警告</div>';
+  $$("#aList [data-d]").forEach(b=>b.onclick=async()=>{await api("alert",{op:"delete",idx:+b.dataset.d});alertRender()});
+  $$("#aList [data-r]").forEach(b=>b.onclick=async()=>{await api("alert",{op:"rearm",idx:+b.dataset.r});alertRender()});
+}
+$("#aAdd").onclick=async()=>{const p=parseFloat($("#aPrice").value);if(!(p>0))return toast("請輸入目標價");const r=await api("alert",{op:"add",code:$("#aCode").value,price:p,cond:$("#aCond").value});toast(r.msg);if(r.ok){$("#aCode").value="";$("#aPrice").value="";alertRender();if("Notification"in window&&Notification.permission==="default")Notification.requestPermission()}};
+let AC=null;
+function beep(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<6;i++){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=i%2?880:1175;o.connect(g);g.connect(AC.destination);g.gain.value=.25;o.start(AC.currentTime+i*.28);o.stop(AC.currentTime+i*.28+.2)}}catch{}}
+async function alertPoll(){
+  let r;try{r=await api("alerts",undefined,{since:alertSeq})}catch{return}
+  if(!alertSeq&&r.seq){alertSeq=r.seq;return}   // 剛開 App 時略過舊事件
+  for(const ev of r.events){alertSeq=Math.max(alertSeq,ev.seq);
+    const t=`${ev.name}（${ev.code}）${ev.cond===">="?"漲到":"跌到"} ${ev.price}，目標價 ${ev.target}`;
+    toast("🔔 "+t,15000);navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);beep();
+    try{speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(`${ev.name} 到價了`),{lang:"zh-TW"}))}catch{}
+    if("Notification"in window&&Notification.permission==="granted")try{new Notification("到價警告",{body:t})}catch{}}
+  if(r.events.length&&$("#v-alert").classList.contains("on"))alertRender();
+  if(r.events.length)reload(true);
+}
+$("#bCsv").onclick=async()=>{const r=await fetch("/api/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({filters:F,sort_col:sortCol,sort_desc:sortDesc})});if(IS_WV){const t=await r.text();try{await navigator.clipboard.writeText(t);toast("已複製 CSV 到剪貼簿，可貼到 Excel／Google 試算表")}catch{const w=$("#diag");$$(".view").forEach(v=>v.classList.remove("on"));$("#v-set").classList.add("on");w.style.display="block";w.textContent=t;toast("請長按選取複製")}return}const b=await r.blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`台股選股結果_${new Date().toISOString().slice(0,10)}.csv`;a.click()};
+</script>
+</body>
+</html>
